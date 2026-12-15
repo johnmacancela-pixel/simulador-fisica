@@ -1,0 +1,2390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Tiro Parabólico: Ideal vs. Arrastre Lineal</title>
+  <style>
+    /* ==========================================================================
+       VARIABLES Y ESTILOS BASE (LABORATORIO CIENTÍFICO OSCURO DE ALTO CONTRASTE)
+       ========================================================================== */
+    :root {
+      --bg-app: #070b14;
+      --bg-panel: #101726;
+      --bg-card: #162033;
+      --bg-input: #0b111e;
+      --border: #23314c;
+      --border-strong: #34496e;
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+
+      --accent-cyan: #38bdf8;
+      --accent-blue: #3b82f6;
+      --accent-red: #ef4444;
+      --accent-red-soft: rgba(239, 68, 68, 0.14);
+      --accent-orange: #fb923c;
+      --accent-emerald: #10b981;
+      --accent-amber: #fbbf24;
+      --accent-violet: #a78bfa;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --shadow-panel: 0 10px 30px rgba(0, 0, 0, 0.4);
+
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      min-height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       LAYOUT PRINCIPAL
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-width: 1720px;
+      margin: 0 auto;
+      padding: 14px;
+      gap: 14px;
+    }
+
+    .app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-panel);
+    }
+
+    .header-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-badge {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(239, 68, 68, 0.2));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      display: grid;
+      place-items: center;
+      color: var(--accent-cyan);
+      flex-shrink: 0;
+    }
+
+    .header-title h1 {
+      font-size: 1.12rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .header-title p {
+      font-size: 0.79rem;
+      color: var(--text-secondary);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-dot.running {
+      background: var(--accent-emerald);
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
+    }
+
+    .status-dot.paused {
+      background: var(--accent-amber);
+      box-shadow: 0 0 10px rgba(251, 191, 36, 0.65);
+    }
+
+    .status-dot.impact {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.65);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 14px;
+      flex: 1;
+      align-items: start;
+    }
+
+    /* ==========================================================================
+       COLUMNA IZQUIERDA: CANVAS + TELEMETRÍA DUAL + HISTORIAL
+       ========================================================================== */
+    .visual-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .canvas-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-panel);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .canvas-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.7);
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .legend-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .legend-line {
+      width: 16px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 500px;
+      background: #060a12;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Telemetría en vivo dual (Ideal vs Arrastre) */
+    .live-dual-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1px;
+      background: var(--border);
+      border-top: 1px solid var(--border);
+    }
+
+    .live-model-block {
+      background: var(--bg-panel);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .live-model-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .live-model-header.ideal { color: var(--accent-cyan); }
+    .live-model-header.drag { color: var(--accent-red); }
+
+    .live-cells {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .live-cell {
+      background: var(--bg-input);
+      border: 1px solid rgba(35, 49, 76, 0.7);
+      border-radius: 6px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .live-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+    }
+
+    .live-value {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       HISTORIAL COMPARATIVO
+       ========================================================================== */
+    .history-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-panel);
+      overflow: hidden;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+    }
+
+    .history-count {
+      font-size: 0.74rem;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      max-height: 230px;
+      overflow-y: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+      text-align: right;
+    }
+
+    thead th {
+      position: sticky;
+      top: 0;
+      background: var(--bg-card);
+      color: var(--text-secondary);
+      font-weight: 600;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    thead th:first-child,
+    tbody td:first-child {
+      text-align: left;
+    }
+
+    tbody td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(35, 49, 76, 0.55);
+      white-space: nowrap;
+      color: var(--text-primary);
+    }
+
+    tbody tr {
+      transition: background 0.15s ease;
+    }
+
+    tbody tr:hover {
+      background: rgba(56, 189, 248, 0.07);
+    }
+
+    tbody tr.active-row {
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .color-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+
+    .diff-badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--accent-red-soft);
+      color: #fca5a5;
+      font-weight: 600;
+    }
+
+    .empty-history {
+      padding: 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.83rem;
+    }
+
+    /* ==========================================================================
+       COLUMNA DERECHA: CONTROLES + TARJETA DE DIFERENCIA + COMPARACIÓN
+       ========================================================================== */
+    .control-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .panel-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-panel);
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .panel-card .section-title {
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    /* Botones de acción */
+    .action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-family: var(--font-sans);
+      font-size: 0.87rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.1s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      grid-column: 1 / -1;
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #ffffff;
+      border-color: rgba(56, 189, 248, 0.5);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #0ea5e9, #3b82f6);
+    }
+
+    .btn-secondary {
+      background: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: var(--accent-cyan);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.12);
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.22);
+      border-color: rgba(239, 68, 68, 0.65);
+    }
+
+    /* Sliders */
+    .control-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .control-label-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .control-label {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .control-value {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--accent-cyan);
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .control-value.drag-accent {
+      color: #f87171;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: #1e293b;
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+      transition: transform 0.12s ease;
+    }
+
+    input[type="range"].drag-slider::-webkit-slider-thumb {
+      background: var(--accent-red);
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      border: 2px solid #0f172a;
+    }
+
+    input[type="range"].drag-slider::-moz-range-thumb {
+      background: var(--accent-red);
+    }
+
+    .range-bounds {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.69rem;
+      color: var(--text-muted);
+    }
+
+    .gravity-presets {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .preset-btn {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      border-radius: 6px;
+      padding: 6px 4px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      text-align: center;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent-cyan);
+      color: var(--text-primary);
+    }
+
+    .preset-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent-cyan);
+      color: var(--accent-cyan);
+    }
+
+    .drag-divider {
+      border-top: 1px dashed var(--border-strong);
+      padding-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .drag-subtitle {
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #f87171;
+    }
+
+    /* Tarjeta destacada de diferencia porcentual de alcance */
+    .diff-highlight-card {
+      background: linear-gradient(135deg, rgba(239, 68, 68, 0.16), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      border-radius: var(--radius-sm);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .diff-highlight-label {
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #fca5a5;
+    }
+
+    .diff-highlight-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .diff-percent {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .diff-meters {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: #fca5a5;
+    }
+
+    .diff-formula {
+      font-size: 0.69rem;
+      color: var(--text-secondary);
+    }
+
+    /* Tabla comparativa lado a lado */
+    .compare-table {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 1fr;
+      gap: 6px;
+      align-items: center;
+      font-size: 0.8rem;
+    }
+
+    .compare-head {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+    }
+
+    .compare-head:first-child { text-align: left; color: var(--text-muted); }
+    .compare-head.ideal { color: var(--accent-cyan); }
+    .compare-head.drag { color: var(--accent-red); }
+
+    .compare-metric-name {
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      padding: 5px 0;
+    }
+
+    .compare-val {
+      text-align: right;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+    }
+
+    .compare-val.ideal { color: #7dd3fc; }
+    .compare-val.drag { color: #fca5a5; border-color: rgba(239, 68, 68, 0.3); }
+
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
+    .chart-box { background: #060a12; border: 1px solid var(--border); border-radius: var(--radius-sm); height: 210px; }
+    .section-actions { display: flex; align-items: center; gap: 8px; }
+    .btn-small { padding: 4px 10px; font-size: 0.74rem; }
+    .speed-label { font-size: 0.78rem; color: var(--text-secondary); }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 0.83rem; cursor: pointer; }
+    .challenge-msg { font-size: 0.82rem; color: var(--text-secondary); min-height: 2.8em; }
+    .challenge-msg.hit { color: #6ee7b7; }
+    .challenge-msg.miss { color: var(--accent-amber); }
+    .check-note { font-size: 0.74rem; color: var(--text-secondary); }
+
+    /* ==========================================================================
+       DISEÑO RESPONSIVO
+       ========================================================================== */
+    @media (max-width: 1120px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .canvas-wrapper {
+        height: 430px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .app-shell {
+        padding: 10px;
+      }
+
+      .canvas-wrapper {
+        height: 340px;
+      }
+
+      .live-dual-grid,
+      .charts-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Encabezado -->
+    <header class="app-header">
+      <div class="header-title">
+        <div class="header-badge" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 20h18" stroke="#34d399" />
+            <path d="M4 20c2.5-12 8.5-15 16-3" stroke="#38bdf8" />
+            <path d="M4 20c2-9 6-11 11-2" stroke="#ef4444" />
+          </svg>
+        </div>
+        <div>
+          <h1>Simulador de Tiro Parabólico: Ideal vs. Arrastre Lineal</h1>
+          <p>Comparación simultánea: Cinemática analítica ideal vs. F<sub>arrastre</sub> = &minus;b&middot;v (Euler, dt = 0.01 s)</p>
+        </div>
+      </div>
+
+      <div class="status-pill">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">Listo para lanzar</span>
+      </div>
+    </header>
+
+    <!-- Área principal -->
+    <main class="workspace">
+      <!-- Columna izquierda: Canvas, telemetría dual en vivo e historial -->
+      <section class="visual-column">
+        <div class="canvas-card">
+          <div class="canvas-toolbar">
+            <div class="legend-group">
+              <span class="legend-item">
+                <span class="legend-line" style="background:#38bdf8"></span>
+                Ideal (sin arrastre)
+              </span>
+              <span class="legend-item">
+                <span class="legend-line" style="background:#ef4444"></span>
+                Con arrastre lineal (F = &minus;bv, Euler dt = 0.01 s)
+              </span>
+              <span class="legend-item">
+                <span class="legend-line" style="background:#fbbf24"></span>
+                Vectores V, V<sub>x</sub>, V<sub>y</sub>
+              </span>
+            </div>
+            <div class="mono" id="scaleReadout">Escala 1:1 &middot; -- px/m</div>
+          </div>
+
+          <div class="canvas-wrapper" id="canvasContainer">
+            <canvas id="simCanvas"></canvas>
+          </div>
+
+          <!-- Telemetría instantánea dual -->
+          <div class="live-dual-grid" aria-label="Telemetría instantánea en vivo">
+            <!-- Bloque Ideal -->
+            <div class="live-model-block">
+              <div class="live-model-header ideal">
+                <span>Proyectil Ideal (Sin fricción)</span>
+                <span class="mono" id="liveIdealT">t = 0.00 s</span>
+              </div>
+              <div class="live-cells">
+                <div class="live-cell">
+                  <span class="live-label">Posición X</span>
+                  <span class="live-value mono" id="liveIdealX">0.00 m</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Posición Y</span>
+                  <span class="live-value mono" id="liveIdealY">0.00 m</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Rapidez |V|</span>
+                  <span class="live-value mono" id="liveIdealV">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Velocidad V<sub>x</sub></span>
+                  <span class="live-value mono" style="color:#38bdf8" id="liveIdealVx">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Velocidad V<sub>y</sub></span>
+                  <span class="live-value mono" style="color:#34d399" id="liveIdealVy">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Estado</span>
+                  <span class="live-value mono" id="liveIdealState">En espera</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Bloque Con Arrastre -->
+            <div class="live-model-block">
+              <div class="live-model-header drag">
+                <span>Proyectil con Arrastre (F = &minus;bv)</span>
+                <span class="mono" id="liveDragT">t = 0.00 s</span>
+              </div>
+              <div class="live-cells">
+                <div class="live-cell">
+                  <span class="live-label">Posición X</span>
+                  <span class="live-value mono" id="liveDragX">0.00 m</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Posición Y</span>
+                  <span class="live-value mono" id="liveDragY">0.00 m</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Rapidez |V|</span>
+                  <span class="live-value mono" id="liveDragV">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Velocidad V<sub>x</sub></span>
+                  <span class="live-value mono" style="color:#fb923c" id="liveDragVx">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Velocidad V<sub>y</sub></span>
+                  <span class="live-value mono" style="color:#f87171" id="liveDragVy">0.00 m/s</span>
+                </div>
+                <div class="live-cell">
+                  <span class="live-label">Estado</span>
+                  <span class="live-value mono" id="liveDragState">En espera</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="history-card">
+          <div class="section-header">
+            <span class="section-title">Velocidad en función del tiempo</span>
+            <span class="check-note">Celeste: ideal &middot; Rojo: con arrastre</span>
+          </div>
+          <div class="charts-grid">
+            <div class="chart-box"><canvas id="chartVx" aria-label="Gráfica de Vx contra el tiempo"></canvas></div>
+            <div class="chart-box"><canvas id="chartVy" aria-label="Gráfica de Vy contra el tiempo"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Historial comparativo -->
+        <div class="history-card">
+          <div class="section-header">
+            <span class="section-title">Historial Comparativo de Lanzamientos</span>
+            <div class="section-actions">
+              <span class="history-count mono" id="historyCount">0 ensayos</span>
+              <button type="button" class="btn btn-secondary btn-small" id="btnCsv" disabled>Exportar CSV</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>v<sub>0</sub></th>
+                  <th>&theta;</th>
+                  <th>y<sub>0</sub></th>
+                  <th>g</th>
+                  <th>b</th>
+                  <th>m</th>
+                  <th>R<sub>ideal</sub> (m)</th>
+                  <th>R<sub>arrastre</sub> (m)</th>
+                  <th>&Delta;R (%)</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody">
+                <tr>
+                  <td colspan="10" class="empty-history">
+                    Pulsa <strong>Lanzar</strong> para comparar trayectorias simultáneas y acumular ensayos.
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Columna derecha: Controles y telemetría comparativa -->
+      <aside class="control-column">
+        <!-- Botones de acción -->
+        <div class="panel-card">
+          <div class="section-title">Control de Simulación</div>
+          <div class="action-grid">
+            <button type="button" class="btn btn-primary" id="btnLaunch">Lanzar</button>
+            <button type="button" class="btn btn-secondary" id="btnPause" disabled>Pausar</button>
+            <button type="button" class="btn btn-danger" id="btnClear">Limpiar trayectorias</button>
+            <button type="button" class="btn btn-secondary" id="btnStep" disabled>Avanzar 0.1 s</button>
+            <label class="speed-label">Velocidad de animación
+              <select id="selSpeed" class="preset-btn">
+                <option value="0.25">0.25x</option>
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="section-title">Reto: dar en el blanco</div>
+          <label class="check-row"><input type="checkbox" id="chkChallenge" /> Activar diana</label>
+          <button type="button" class="btn btn-secondary" id="btnTarget" disabled>Nueva diana</button>
+          <div class="challenge-msg" id="challengeMsg" aria-live="polite">Activa la diana e intenta que el proyectil con arrastre caiga sobre ella.</div>
+        </div>
+
+        <!-- Tarjeta destacada de diferencia porcentual y tabla comparativa -->
+        <div class="panel-card">
+          <div class="section-title">Comparación de Resultados</div>
+
+          <div class="diff-highlight-card">
+            <span class="diff-highlight-label">Diferencia porcentual de alcance (&Delta;R%)</span>
+            <div class="diff-highlight-row">
+              <span class="diff-percent mono" id="diffPercent">0.00%</span>
+              <span class="diff-meters mono" id="diffMeters">&Delta;R = 0.00 m</span>
+            </div>
+            <span class="diff-formula mono">&Delta;R% = ((R_ideal &minus; R_arrastre) / R_ideal) &times; 100</span>
+          </div>
+
+          <div class="compare-table">
+            <div class="compare-head">Métrica</div>
+            <div class="compare-head ideal">Ideal</div>
+            <div class="compare-head drag">Arrastre</div>
+
+            <div class="compare-metric-name">Tiempo vuelo</div>
+            <div class="compare-val ideal mono" id="compIdealT">0.00 s</div>
+            <div class="compare-val drag mono" id="compDragT">0.00 s</div>
+
+            <div class="compare-metric-name">Altura máx.</div>
+            <div class="compare-val ideal mono" id="compIdealH">0.00 m</div>
+            <div class="compare-val drag mono" id="compDragH">0.00 m</div>
+
+            <div class="compare-metric-name">Alcance máx.</div>
+            <div class="compare-val ideal mono" id="compIdealR">0.00 m</div>
+            <div class="compare-val drag mono" id="compDragR">0.00 m</div>
+          </div>
+          <div class="check-note mono" id="eulerCheck"></div>
+        </div>
+
+        <!-- Controles paramétricos -->
+        <div class="panel-card">
+          <div class="section-title">Parámetros Físicos</div>
+
+          <!-- Velocidad inicial -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label class="control-label" for="sliderV0">Velocidad inicial (v<sub>0</sub>)</label>
+              <span class="control-value mono" id="valV0">50 m/s</span>
+            </div>
+            <input type="range" id="sliderV0" min="5" max="100" step="1" value="50" />
+            <div class="range-bounds mono"><span>5 m/s</span><span>100 m/s</span></div>
+          </div>
+
+          <!-- Ángulo -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label class="control-label" for="sliderTheta">Ángulo de lanzamiento (&theta;)</label>
+              <span class="control-value mono" id="valTheta">45&deg;</span>
+            </div>
+            <input type="range" id="sliderTheta" min="0" max="90" step="1" value="45" />
+            <div class="range-bounds mono"><span>0&deg;</span><span>90&deg;</span></div>
+          </div>
+
+          <!-- Altura inicial -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label class="control-label" for="sliderY0">Altura inicial (y<sub>0</sub>)</label>
+              <span class="control-value mono" id="valY0">0 m</span>
+            </div>
+            <input type="range" id="sliderY0" min="0" max="50" step="1" value="0" />
+            <div class="range-bounds mono"><span>0 m</span><span>50 m</span></div>
+          </div>
+
+          <!-- Gravedad -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label class="control-label" for="sliderG">Gravedad (g)</label>
+              <span class="control-value mono" id="valG">9.81 m/s&sup2;</span>
+            </div>
+            <input type="range" id="sliderG" min="1.6" max="24.8" step="0.01" value="9.81" />
+            <div class="range-bounds mono"><span>1.60 m/s&sup2;</span><span>24.80 m/s&sup2;</span></div>
+            <div class="gravity-presets" role="group" aria-label="Gravedades de referencia">
+              <button type="button" class="preset-btn" data-g="1.62">Luna</button>
+              <button type="button" class="preset-btn" data-g="3.71">Marte</button>
+              <button type="button" class="preset-btn active" data-g="9.81">Tierra</button>
+              <button type="button" class="preset-btn" data-g="24.79">Júpiter</button>
+            </div>
+          </div>
+
+          <!-- Parámetros de arrastre lineal -->
+          <div class="drag-divider">
+            <span class="drag-subtitle">Arrastre Aerodinámico Lineal (F = &minus;b&middot;v)</span>
+
+            <!-- Coeficiente de arrastre b -->
+            <div class="control-group">
+              <div class="control-label-row">
+                <label class="control-label" for="sliderB">Coef. de arrastre (b)</label>
+                <span class="control-value drag-accent mono" id="valB">0.25 kg/s</span>
+              </div>
+              <input type="range" class="drag-slider" id="sliderB" min="0" max="1" step="0.01" value="0.25" />
+              <div class="range-bounds mono"><span>0.00 kg/s</span><span>1.00 kg/s</span></div>
+            </div>
+
+            <!-- Masa m -->
+            <div class="control-group">
+              <div class="control-label-row">
+                <label class="control-label" for="sliderM">Masa del proyectil (m)</label>
+                <span class="control-value drag-accent mono" id="valM">1.0 kg</span>
+              </div>
+              <input type="range" class="drag-slider" id="sliderM" min="0.1" max="10" step="0.1" value="1.0" />
+              <div class="range-bounds mono"><span>0.1 kg</span><span>10.0 kg</span></div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * SIMULADOR DE TIRO PARABÓLICO: IDEAL VS. ARRASTRE AERODINÁMICO LINEAL
+     * HTML5 Canvas + JavaScript puro (sin dependencias externas).
+     * =========================================================================
+     */
+    (function () {
+      'use strict';
+
+      const EULER_DT = 0.01; // Paso fijo de integración explícita de Euler (s)
+      const MAX_EULER_STEPS = 200000; // Límite de seguridad (2000 s)
+
+      // Paleta fría para distinguir lanzamientos ideales históricos
+      const IDEAL_PALETTE = [
+        '#38bdf8', // Cian brillante
+        '#60a5fa', // Azul cielo
+        '#2dd4bf', // Turquesa
+        '#818cf8', // Índigo claro
+        '#34d399', // Esmeralda
+        '#a78bfa'  // Violeta
+      ];
+      const DRAG_COLOR = '#ef4444'; // Rojo vivo para arrastre lineal
+
+      // Referencias al DOM
+      const canvas = document.getElementById('simCanvas');
+      const ctx = canvas.getContext('2d');
+      const canvasContainer = document.getElementById('canvasContainer');
+
+      const sliderV0 = document.getElementById('sliderV0');
+      const sliderTheta = document.getElementById('sliderTheta');
+      const sliderY0 = document.getElementById('sliderY0');
+      const sliderG = document.getElementById('sliderG');
+      const sliderB = document.getElementById('sliderB');
+      const sliderM = document.getElementById('sliderM');
+
+      const valV0 = document.getElementById('valV0');
+      const valTheta = document.getElementById('valTheta');
+      const valY0 = document.getElementById('valY0');
+      const valG = document.getElementById('valG');
+      const valB = document.getElementById('valB');
+      const valM = document.getElementById('valM');
+
+      const presetButtons = Array.from(document.querySelectorAll('.preset-btn'));
+      const btnLaunch = document.getElementById('btnLaunch');
+      const btnPause = document.getElementById('btnPause');
+      const btnClear = document.getElementById('btnClear');
+
+      const diffPercentEl = document.getElementById('diffPercent');
+      const diffMetersEl = document.getElementById('diffMeters');
+      const compIdealT = document.getElementById('compIdealT');
+      const compDragT = document.getElementById('compDragT');
+      const compIdealH = document.getElementById('compIdealH');
+      const compDragH = document.getElementById('compDragH');
+      const compIdealR = document.getElementById('compIdealR');
+      const compDragR = document.getElementById('compDragR');
+
+      const liveIdealT = document.getElementById('liveIdealT');
+      const liveIdealX = document.getElementById('liveIdealX');
+      const liveIdealY = document.getElementById('liveIdealY');
+      const liveIdealV = document.getElementById('liveIdealV');
+      const liveIdealVx = document.getElementById('liveIdealVx');
+      const liveIdealVy = document.getElementById('liveIdealVy');
+      const liveIdealState = document.getElementById('liveIdealState');
+
+      const liveDragT = document.getElementById('liveDragT');
+      const liveDragX = document.getElementById('liveDragX');
+      const liveDragY = document.getElementById('liveDragY');
+      const liveDragV = document.getElementById('liveDragV');
+      const liveDragVx = document.getElementById('liveDragVx');
+      const liveDragVy = document.getElementById('liveDragVy');
+      const liveDragState = document.getElementById('liveDragState');
+
+      const statusDot = document.getElementById('statusDot');
+      const statusText = document.getElementById('statusText');
+      const scaleReadout = document.getElementById('scaleReadout');
+      const historyBody = document.getElementById('historyBody');
+      const historyCount = document.getElementById('historyCount');
+
+      const btnStep = document.getElementById('btnStep');
+      const btnCsv = document.getElementById('btnCsv');
+      const btnTarget = document.getElementById('btnTarget');
+      const selSpeed = document.getElementById('selSpeed');
+      const chkChallenge = document.getElementById('chkChallenge');
+      const challengeMsg = document.getElementById('challengeMsg');
+      const eulerCheck = document.getElementById('eulerCheck');
+      const chartVx = document.getElementById('chartVx');
+      const chartVy = document.getElementById('chartVy');
+
+      // Estado global
+      const state = {
+        shownPair: null,     // Par que muestran el panel comparativo y las gráficas
+        target: null,        // Distancia de la diana (m) o null
+        attempts: 0,
+        rafId: null,
+        params: {
+          v0: 50,
+          thetaDeg: 45,
+          y0: 0,
+          g: 9.81,
+          b: 0.25,
+          m: 1.0
+        },
+        preview: null,       // Pre-cálculo actual de ambos modelos para los sliders
+        trials: [],          // Historial de pares (ideal + arrastre) lanzados
+        activeId: null,      // ID del ensayo activo o seleccionado
+        nextId: 1,
+        isRunning: false,
+        isPaused: false,
+        lastFrameTime: null,
+        view: {
+          width: 800,
+          height: 500,
+          dpr: 1,
+          padLeft: 58,
+          padBottom: 44,
+          padTop: 34,
+          padRight: 32,
+          pxPerMeter: 2
+        }
+      };
+
+      /* =======================================================================
+         1. MODELOS FÍSICOS: IDEAL (ANALÍTICO) Y ARRASTRE LINEAL (EULER dt=0.01s)
+         ======================================================================= */
+
+      /**
+       * Modelo 1: Tiro parabólico ideal (ecuaciones analíticas exactas).
+       */
+      function computeIdealModel(v0, thetaDeg, y0, g) {
+        const thetaRad = (thetaDeg * Math.PI) / 180;
+        const vx0 = v0 * Math.cos(thetaRad);
+        const vy0 = v0 * Math.sin(thetaRad);
+
+        // Caso borde: y0 = 0 y theta = 0°
+        let tFlight = 0;
+        if (y0 > 0 || thetaDeg > 0) {
+          tFlight = (vy0 + Math.sqrt(vy0 * vy0 + 2 * g * y0)) / g;
+        }
+
+        const range = vx0 * tFlight;
+        let tApex = 0;
+        let maxHeight = y0;
+        let xApex = 0;
+
+        if (vy0 > 0) {
+          tApex = vy0 / g;
+          maxHeight = y0 + (vy0 * vy0) / (2 * g);
+          xApex = vx0 * tApex;
+        }
+
+        return {
+          v0, thetaDeg, thetaRad, y0, g,
+          vx0, vy0, tFlight, range, tApex, maxHeight, xApex
+        };
+      }
+
+      /**
+       * Evalúa el estado ideal exacto en un instante t.
+       */
+      function evaluateIdealAt(ideal, t) {
+        const tc = Math.max(0, Math.min(t, ideal.tFlight));
+        let x = ideal.vx0 * tc;
+        let y = ideal.y0 + ideal.vy0 * tc - 0.5 * ideal.g * tc * tc;
+        const vx = ideal.vx0;
+        const vy = ideal.vy0 - ideal.g * tc;
+
+        if (tc >= ideal.tFlight || (tc > 0 && y <= 0)) {
+          x = ideal.range;
+          y = 0;
+        }
+
+        return {
+          t: tc,
+          x,
+          y,
+          vx,
+          vy,
+          speed: Math.hypot(vx, vy),
+          landed: tc >= ideal.tFlight
+        };
+      }
+
+      /**
+       * Modelo 2: Integración numérica explícita de Euler con paso fijo dt = 0.01 s
+       * para arrastre aerodinámico lineal F_arrastre = -b * v.
+       */
+      function computeDragModelEuler(v0, thetaDeg, y0, g, b, m) {
+        const thetaRad = (thetaDeg * Math.PI) / 180;
+        let vx = v0 * Math.cos(thetaRad);
+        let vy = v0 * Math.sin(thetaRad);
+        let x = 0;
+        let y = y0;
+        let t = 0;
+
+        const k = b / m; // Razón de amortiguamiento (1/s)
+        const points = [{ t, x, y, vx, vy }];
+
+        let maxHeight = y0;
+        let xApex = 0;
+        let tApex = 0;
+
+        // Caso borde: y0 = 0 y theta = 0°
+        if (y0 === 0 && thetaDeg === 0) {
+          return {
+            points,
+            tFlight: 0,
+            range: 0,
+            maxHeight: 0,
+            xApex: 0,
+            tApex: 0
+          };
+        }
+
+        for (let step = 0; step < MAX_EULER_STEPS; step++) {
+          const ax = -k * vx;
+          const ay = -g - k * vy;
+
+          // Paso explícito de Euler (dt = 0.01 s)
+          const nextVx = vx + ax * EULER_DT;
+          const nextVy = vy + ay * EULER_DT;
+          const nextX = x + vx * EULER_DT;
+          const nextY = y + vy * EULER_DT;
+          const nextT = t + EULER_DT;
+
+          // Detección de cruce por y <= 0 e interpolación lineal exacta del impacto
+          if (nextY <= 0 && step > 0 || (nextY <= 0 && y0 > 0) || (nextY <= 0 && vy <= 0)) {
+            const denom = y - nextY;
+            const alpha = denom > 1e-12 ? Math.max(0, Math.min(1, y / denom)) : 0;
+
+            const impactX = x + (nextX - x) * alpha;
+            const impactT = t + EULER_DT * alpha;
+            const impactVx = vx + (nextVx - vx) * alpha;
+            const impactVy = vy + (nextVy - vy) * alpha;
+
+            points.push({
+              t: impactT,
+              x: impactX,
+              y: 0,
+              vx: impactVx,
+              vy: impactVy
+            });
+
+            return {
+              points,
+              tFlight: impactT,
+              range: impactX,
+              maxHeight,
+              xApex,
+              tApex
+            };
+          }
+
+          x = nextX;
+          y = nextY;
+          vx = nextVx;
+          vy = nextVy;
+          t = nextT;
+
+          if (y > maxHeight) {
+            maxHeight = y;
+            xApex = x;
+            tApex = t;
+          }
+
+          points.push({ t, x, y, vx, vy });
+        }
+
+        return {
+          points,
+          tFlight: t,
+          range: x,
+          maxHeight,
+          xApex,
+          tApex
+        };
+      }
+
+      /**
+       * Evalúa el estado de la trayectoria con arrastre en cualquier instante t
+       * sincronizado con el reloj de animación (interpolando entre pasos Euler).
+       */
+      function evaluateDragAt(drag, t) {
+        const pts = drag.points;
+        if (pts.length <= 1 || t <= 0) {
+          const p0 = pts[0];
+          return {
+            t: 0, x: p0.x, y: p0.y, vx: p0.vx, vy: p0.vy,
+            speed: Math.hypot(p0.vx, p0.vy),
+            landed: drag.tFlight === 0
+          };
+        }
+
+        if (t >= drag.tFlight) {
+          const last = pts[pts.length - 1];
+          return {
+            t: drag.tFlight, x: last.x, y: 0, vx: last.vx, vy: last.vy,
+            speed: Math.hypot(last.vx, last.vy),
+            landed: true
+          };
+        }
+
+        // Índice directo gracias al paso fijo EULER_DT = 0.01 s
+        const idx = Math.min(Math.floor(t / EULER_DT), pts.length - 2);
+        const pA = pts[idx];
+        const pB = pts[idx + 1];
+        const span = pB.t - pA.t;
+        const frac = span > 1e-12 ? Math.max(0, Math.min(1, (t - pA.t) / span)) : 0;
+
+        const x = pA.x + (pB.x - pA.x) * frac;
+        const y = Math.max(0, pA.y + (pB.y - pA.y) * frac);
+        const vx = pA.vx + (pB.vx - pA.vx) * frac;
+        const vy = pA.vy + (pB.vy - pA.vy) * frac;
+
+        return {
+          t,
+          x,
+          y,
+          vx,
+          vy,
+          speed: Math.hypot(vx, vy),
+          landed: false
+        };
+      }
+
+      /**
+       * Alcance exacto con arrastre lineal (solución analítica), para medir el error de Euler.
+       * x(t) = (vx0/k)(1 - e^(-kt))
+       * y(t) = y0 + ((vy0 + g/k)/k)(1 - e^(-kt)) - (g/k) t
+       */
+      function exactDragRange(p, ideal) {
+        const k = p.b / p.m;
+        if (k === 0 || ideal.tFlight === 0) return ideal.range;
+        const decay = (t) => -Math.expm1(-k * t);
+        const yAt = (t) => p.y0 + ((ideal.vy0 + p.g / k) / k) * decay(t) - (p.g / k) * t;
+        let lo = ideal.vy0 > 0 ? Math.log1p((k * ideal.vy0) / p.g) / k : 0; // instante del punto más alto
+        let hi = lo + 1;
+        while (yAt(hi) > 0) hi *= 2;
+        for (let i = 0; i < 80; i++) {
+          const mid = (lo + hi) / 2;
+          if (yAt(mid) > 0) lo = mid;
+          else hi = mid;
+        }
+        return (ideal.vx0 / k) * decay(lo);
+      }
+
+      /**
+       * Calcula ambos modelos y la diferencia porcentual de alcance.
+       */
+      function computePair(params) {
+        const ideal = computeIdealModel(params.v0, params.thetaDeg, params.y0, params.g);
+        const drag = computeDragModelEuler(params.v0, params.thetaDeg, params.y0, params.g, params.b, params.m);
+
+        const deltaMeters = ideal.range - drag.range;
+        let deltaPercent = 0;
+        if (ideal.range > 1e-9) {
+          deltaPercent = (deltaMeters / ideal.range) * 100;
+        }
+
+        return {
+          params: { ...params },
+          ideal,
+          drag,
+          deltaMeters,
+          deltaPercent,
+          maxFlightTime: Math.max(ideal.tFlight, drag.tFlight)
+        };
+      }
+
+      /* =======================================================================
+         2. ESCALA 1:1 Y RENDERIZADO EN CANVAS (CON SOPORTE HiDPI)
+         ======================================================================= */
+
+      function updateCanvasSize() {
+        const rect = canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        state.view.width = Math.max(300, Math.floor(rect.width));
+        state.view.height = Math.max(240, Math.floor(rect.height));
+        state.view.dpr = dpr;
+
+        canvas.width = Math.floor(state.view.width * dpr);
+        canvas.height = Math.floor(state.view.height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function computeWorldScale() {
+        let maxX = Math.max(20, state.preview.ideal.range, state.preview.drag.range);
+        let maxY = Math.max(15, state.preview.ideal.maxHeight, state.preview.drag.maxHeight, state.params.y0 + 5);
+
+        if (state.target !== null) maxX = Math.max(maxX, state.target);
+
+        for (const trial of state.trials) {
+          maxX = Math.max(maxX, trial.pair.ideal.range, trial.pair.drag.range);
+          maxY = Math.max(maxY, trial.pair.ideal.maxHeight, trial.pair.drag.maxHeight, trial.pair.params.y0 + 5);
+        }
+
+        const neededX = maxX * 1.15 + 4;
+        const neededY = maxY * 1.2 + 4;
+
+        const plotW = Math.max(100, state.view.width - state.view.padLeft - state.view.padRight);
+        const plotH = Math.max(100, state.view.height - state.view.padTop - state.view.padBottom);
+
+        // Relación de aspecto estrictamente 1:1
+        const pxPerMeter = Math.min(plotW / neededX, plotH / neededY);
+        state.view.pxPerMeter = pxPerMeter;
+
+        scaleReadout.textContent = `Escala 1:1 · ${pxPerMeter >= 10 ? pxPerMeter.toFixed(1) : pxPerMeter.toFixed(2)} px/m`;
+      }
+
+      function worldToScreenX(wx) {
+        return state.view.padLeft + wx * state.view.pxPerMeter;
+      }
+
+      function worldToScreenY(wy) {
+        return state.view.height - state.view.padBottom - wy * state.view.pxPerMeter;
+      }
+
+      function niceGridStep(pxPerMeter, targetPx = 76) {
+        const rawStep = targetPx / pxPerMeter;
+        const mag = Math.pow(10, Math.floor(Math.log10(rawStep)));
+        const norm = rawStep / mag;
+        let nice = 1;
+        if (norm <= 1.5) nice = 1;
+        else if (norm <= 3.5) nice = 2;
+        else if (norm <= 7.5) nice = 5;
+        else nice = 10;
+        return nice * mag;
+      }
+
+      function drawGridAndAxes() {
+        const { width, height, padLeft, padBottom, padTop, padRight, pxPerMeter } = state.view;
+        const originX = worldToScreenX(0);
+        const originY = worldToScreenY(0);
+
+        const step = niceGridStep(pxPerMeter, 76);
+        const maxVisibleX = (width - padRight - originX) / pxPerMeter;
+        const maxVisibleY = (originY - padTop) / pxPerMeter;
+
+        ctx.save();
+        ctx.fillStyle = '#060a12';
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.lineWidth = 1;
+        ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+        // Líneas verticales (X)
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        for (let x = 0; x <= maxVisibleX + step * 0.01; x += step) {
+          const sx = worldToScreenX(x);
+          if (sx > width - padRight + 2) break;
+
+          ctx.strokeStyle = x === 0 ? 'rgba(148, 163, 184, 0.45)' : 'rgba(51, 65, 85, 0.38)';
+          ctx.beginPath();
+          ctx.moveTo(sx, padTop);
+          ctx.lineTo(sx, originY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#94a3b8';
+          const lbl = Number.isInteger(x) ? `${x}` : x.toFixed(1);
+          ctx.fillText(`${lbl}m`, sx, originY + 8);
+        }
+
+        // Líneas horizontales (Y)
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let y = 0; y <= maxVisibleY + step * 0.01; y += step) {
+          const sy = worldToScreenY(y);
+          if (sy < padTop - 2) break;
+
+          ctx.strokeStyle = y === 0 ? 'rgba(148, 163, 184, 0.5)' : 'rgba(51, 65, 85, 0.38)';
+          ctx.beginPath();
+          ctx.moveTo(originX, sy);
+          ctx.lineTo(width - padRight, sy);
+          ctx.stroke();
+
+          ctx.fillStyle = '#94a3b8';
+          const lbl = Number.isInteger(y) ? `${y}` : y.toFixed(1);
+          ctx.fillText(`${lbl}m`, originX - 8, sy);
+        }
+
+        // Suelo (y = 0)
+        ctx.fillStyle = 'rgba(16, 185, 129, 0.07)';
+        ctx.fillRect(originX, originY, width - padRight - originX, padBottom);
+
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(originX - 6, originY);
+        ctx.lineTo(width - padRight, originY);
+        ctx.stroke();
+
+        // Etiquetas de ejes
+        ctx.fillStyle = '#64748b';
+        ctx.font = '600 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText('Alcance X (m)', width - padRight, height - 5);
+
+        ctx.save();
+        ctx.translate(14, padTop + 4);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText('Altura Y (m)', 0, 0);
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawLauncher() {
+        const { y0, thetaDeg } = state.params;
+        const thetaRad = (thetaDeg * Math.PI) / 180;
+        const baseX = worldToScreenX(0);
+        const groundY = worldToScreenY(0);
+        const topY = worldToScreenY(y0);
+
+        ctx.save();
+
+        if (y0 > 0) {
+          const towerW = 14;
+          ctx.fillStyle = '#1e293b';
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(baseX - towerW / 2, topY, towerW, groundY - topY);
+          ctx.strokeRect(baseX - towerW / 2, topY, towerW, groundY - topY);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(baseX - 12, topY - 2, 24, 5);
+        }
+
+        if (thetaDeg > 0) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(baseX, topY, 25, 0, -thetaRad, true);
+          ctx.stroke();
+        }
+
+        ctx.translate(baseX, topY);
+        ctx.rotate(-thetaRad);
+
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-4, -5, 28, 10, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      /**
+       * Previsualización punteada sutil de ambas curvas antes de lanzar.
+       */
+      function drawPreviewCurves() {
+        const { ideal, drag } = state.preview;
+        ctx.save();
+        ctx.setLineDash([5, 6]);
+        ctx.lineWidth = 1.5;
+
+        // Vista previa ideal
+        if (ideal.tFlight > 0) {
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+          ctx.beginPath();
+          const steps = 100;
+          for (let i = 0; i <= steps; i++) {
+            const s = evaluateIdealAt(ideal, (ideal.tFlight * i) / steps);
+            const sx = worldToScreenX(s.x);
+            const sy = worldToScreenY(s.y);
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+
+        // Vista previa con arrastre
+        if (drag.points.length > 1) {
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.38)';
+          ctx.beginPath();
+          const stride = Math.max(1, Math.floor(drag.points.length / 120));
+          for (let i = 0; i < drag.points.length; i += stride) {
+            const p = drag.points[i];
+            const sx = worldToScreenX(p.x);
+            const sy = worldToScreenY(p.y);
+            if (i === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          const last = drag.points[drag.points.length - 1];
+          ctx.lineTo(worldToScreenX(last.x), worldToScreenY(last.y));
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawImpactCross(wx, color, isActive) {
+        const ix = worldToScreenX(wx);
+        const iy = worldToScreenY(0);
+        const r = isActive ? 5.5 : 4;
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isActive ? 2.2 : 1.6;
+        ctx.beginPath();
+        ctx.moveTo(ix - r, iy - r);
+        ctx.lineTo(ix + r, iy + r);
+        ctx.moveTo(ix + r, iy - r);
+        ctx.lineTo(ix - r, iy + r);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawApexMarker(wx, wy, color, label, isActive) {
+        const ax = worldToScreenX(wx);
+        const ay = worldToScreenY(wy);
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(ax, ay, isActive ? 4.2 : 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (isActive && label) {
+          ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.fillStyle = color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(label, ax, ay - 7);
+        }
+        ctx.restore();
+      }
+
+      function drawArrow(x1, y1, x2, y2, color, label, labelOffsetY = 0) {
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const len = Math.hypot(dx, dy);
+        if (len < 2) return;
+
+        const angle = Math.atan2(dy, dx);
+        const headLen = Math.min(9, len * 0.35 + 3);
+
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 2;
+        ctx.lineCap = 'round';
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(
+          x2 - headLen * Math.cos(angle - Math.PI / 6),
+          y2 - headLen * Math.sin(angle - Math.PI / 6)
+        );
+        ctx.lineTo(
+          x2 - headLen * Math.cos(angle + Math.PI / 6),
+          y2 - headLen * Math.sin(angle + Math.PI / 6)
+        );
+        ctx.closePath();
+        ctx.fill();
+
+        if (label) {
+          ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          const tw = ctx.measureText(label).width;
+          const boxW = tw + 8;
+          const boxH = 16;
+
+          let lx = x2 + Math.cos(angle) * 14;
+          let ly = y2 + Math.sin(angle) * 14 + labelOffsetY;
+
+          lx = Math.max(boxW / 2 + 4, Math.min(state.view.width - boxW / 2 - 4, lx));
+          ly = Math.max(boxH / 2 + 4, Math.min(state.view.height - boxH / 2 - 4, ly));
+
+          ctx.fillStyle = 'rgba(7, 11, 20, 0.88)';
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(lx - boxW / 2, ly - boxH / 2, boxW, boxH, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, lx, ly + 0.5);
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Dibuja los vectores de velocidad descompuestos (V, Vx, Vy) para un proyectil.
+       */
+      function drawVelocityVectors(simState, colors, showDetailedLabels) {
+        const sx = worldToScreenX(simState.x);
+        const sy = worldToScreenY(simState.y);
+
+        const vScale = 1.45;
+        const endVxX = sx + simState.vx * vScale;
+        const endVyY = sy - simState.vy * vScale;
+
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.38)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(endVxX, sy);
+        ctx.lineTo(endVxX, endVyY);
+        ctx.lineTo(sx, endVyY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        drawArrow(sx, sy, endVxX, sy, colors.vx, showDetailedLabels ? `Vx ${simState.vx.toFixed(1)}` : '');
+        drawArrow(sx, sy, sx, endVyY, colors.vy, showDetailedLabels ? `Vy ${simState.vy.toFixed(1)}` : '');
+        drawArrow(sx, sy, endVxX, endVyY, colors.v, `V ${simState.speed.toFixed(1)}`);
+        ctx.restore();
+      }
+
+      function drawProjectileBall(wx, wy, color) {
+        const px = worldToScreenX(wx);
+        const py = worldToScreenY(wy);
+        ctx.save();
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 12;
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawTrials() {
+        for (const trial of state.trials) {
+          const isActive = trial.id === state.activeId;
+          const { ideal, drag } = trial.pair;
+          const tCur = trial.currentTime;
+
+          ctx.save();
+          ctx.globalAlpha = isActive ? 1 : 0.48;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          // --- 1. Rastro Ideal ---
+          const tIdealDraw = Math.min(tCur, ideal.tFlight);
+          if (tIdealDraw > 0) {
+            ctx.strokeStyle = trial.idealColor;
+            ctx.lineWidth = isActive ? 2.6 : 1.8;
+            ctx.beginPath();
+            const steps = 120;
+            for (let i = 0; i <= steps; i++) {
+              const s = evaluateIdealAt(ideal, (tIdealDraw * i) / steps);
+              const sx = worldToScreenX(s.x);
+              const sy = worldToScreenY(s.y);
+              if (i === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.stroke();
+          }
+
+          if (tCur >= ideal.tApex && ideal.vy0 > 0) {
+            drawApexMarker(ideal.xApex, ideal.maxHeight, trial.idealColor, `Ideal ${ideal.maxHeight.toFixed(1)}m`, isActive);
+          }
+          if (tCur >= ideal.tFlight) {
+            drawImpactCross(ideal.range, trial.idealColor, isActive);
+          }
+
+          // --- 2. Rastro con Arrastre (Rojo) ---
+          const tDragDraw = Math.min(tCur, drag.tFlight);
+          if (tDragDraw > 0 && drag.points.length > 1) {
+            ctx.strokeStyle = DRAG_COLOR;
+            ctx.lineWidth = isActive ? 2.8 : 1.9;
+            ctx.beginPath();
+
+            const lastFullIdx = Math.min(Math.floor(tDragDraw / EULER_DT), drag.points.length - 1);
+            const stride = Math.max(1, Math.floor(lastFullIdx / 220));
+            for (let i = 0; i <= lastFullIdx; i += stride) {
+              const p = drag.points[i];
+              const sx = worldToScreenX(p.x);
+              const sy = worldToScreenY(p.y);
+              if (i === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            const curDrag = evaluateDragAt(drag, tDragDraw);
+            ctx.lineTo(worldToScreenX(curDrag.x), worldToScreenY(curDrag.y));
+            ctx.stroke();
+          }
+
+          if (tCur >= drag.tApex && drag.maxHeight > trial.pair.params.y0 + 0.01) {
+            drawApexMarker(drag.xApex, drag.maxHeight, DRAG_COLOR, `Arrastre ${drag.maxHeight.toFixed(1)}m`, isActive);
+          }
+          if (tCur >= drag.tFlight) {
+            drawImpactCross(drag.range, DRAG_COLOR, isActive);
+          }
+
+          ctx.restore();
+        }
+
+        // Proyectiles y vectores del ensayo activo
+        const activeTrial = getActiveTrial();
+        if (activeTrial) {
+          const sIdeal = evaluateIdealAt(activeTrial.pair.ideal, activeTrial.currentTime);
+          const sDrag = evaluateDragAt(activeTrial.pair.drag, activeTrial.currentTime);
+
+          // Evitar solapamiento de etiquetas si ambos proyectiles están muy cerca
+          const distPx = Math.hypot(
+            worldToScreenX(sIdeal.x) - worldToScreenX(sDrag.x),
+            worldToScreenY(sIdeal.y) - worldToScreenY(sDrag.y)
+          );
+          const showDragDetailed = distPx > 75;
+
+          // Vectores para Ideal (cian/verde/amarillo)
+          drawVelocityVectors(
+            sIdeal,
+            { vx: '#38bdf8', vy: '#34d399', v: '#fbbf24' },
+            true
+          );
+
+          // Vectores para Arrastre (naranja/rojo)
+          drawVelocityVectors(
+            sDrag,
+            { vx: '#fb923c', vy: '#f87171', v: '#ef4444' },
+            showDragDetailed
+          );
+
+          drawProjectileBall(sIdeal.x, sIdeal.y, activeTrial.idealColor);
+          drawProjectileBall(sDrag.x, sDrag.y, DRAG_COLOR);
+        }
+      }
+
+      function render() {
+        computeWorldScale();
+        drawGridAndAxes();
+        drawPreviewCurves();
+        drawLauncher();
+        drawTarget();
+        drawTrials();
+        drawChart(chartVx, 'vx', 'Vx (m/s)');
+        drawChart(chartVy, 'vy', 'Vy (m/s)');
+      }
+
+      function targetTolerance() {
+        return Math.max(1, state.target * 0.03);
+      }
+
+      function drawTarget() {
+        if (state.target === null) return;
+        const x = worldToScreenX(state.target);
+        const y = worldToScreenY(0);
+        const half = Math.max(3, targetTolerance() * state.view.pxPerMeter);
+        ctx.save();
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+        ctx.fillRect(x - half, y - 4, half * 2, 8);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - 34);
+        ctx.stroke();
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.moveTo(x, y - 34);
+        ctx.lineTo(x + 16, y - 28);
+        ctx.lineTo(x, y - 22);
+        ctx.fill();
+        ctx.font = '600 11px ui-monospace, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(`${state.target.toFixed(0)} m`, x, y - 40);
+        ctx.restore();
+      }
+
+      function drawChart(el, key, title) {
+        const pair = state.shownPair;
+        if (!pair) return;
+        const rect = el.parentElement.getBoundingClientRect();
+        const w = Math.floor(rect.width) - 2;
+        const h = Math.floor(rect.height) - 2;
+        const dpr = state.view.dpr;
+        el.width = w * dpr;
+        el.height = h * dpr;
+        el.style.width = `${w}px`;
+        el.style.height = `${h}px`;
+        const c = el.getContext('2d');
+        c.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const { ideal, drag } = pair;
+        const tMax = pair.maxFlightTime || 1;
+        const v0 = key === 'vx' ? ideal.vx0 : ideal.vy0;
+        const idealPts = [
+          { t: 0, v: v0 },
+          { t: ideal.tFlight, v: key === 'vx' ? v0 : v0 - pair.params.g * ideal.tFlight }
+        ];
+        const stride = Math.max(1, Math.floor(drag.points.length / 200));
+        const dragPts = drag.points
+          .filter((p, i) => i % stride === 0 || i === drag.points.length - 1)
+          .map((p) => ({ t: p.t, v: p[key] }));
+        const values = idealPts.concat(dragPts).map((p) => p.v);
+        const vMin = Math.min(0, ...values);
+        const vMax = Math.max(1, ...values);
+
+        const left = 44, right = 12, top = 26, bottom = 24;
+        const sx = (t) => left + (t / tMax) * (w - left - right);
+        const sy = (v) => top + ((vMax - v) / (vMax - vMin)) * (h - top - bottom);
+
+        c.font = '11px ui-monospace, monospace';
+        c.fillStyle = '#94a3b8';
+        c.fillText(title, left, 15);
+        c.textAlign = 'right';
+        c.textBaseline = 'middle';
+        [vMax, 0, vMin].forEach((v, i) => {
+          if (i === 2 && vMin === 0) return;
+          c.fillText(v.toFixed(0), left - 6, sy(v));
+          c.strokeStyle = 'rgba(100, 116, 139, 0.4)';
+          c.beginPath();
+          c.moveTo(left, sy(v));
+          c.lineTo(w - right, sy(v));
+          c.stroke();
+        });
+        c.textBaseline = 'alphabetic';
+        c.fillText(`t = ${tMax.toFixed(2)} s`, w - right, h - 7);
+
+        const line = (pts, color) => {
+          c.strokeStyle = color;
+          c.lineWidth = 2;
+          c.beginPath();
+          pts.forEach((p, i) => (i ? c.lineTo(sx(p.t), sy(p.v)) : c.moveTo(sx(p.t), sy(p.v))));
+          c.stroke();
+        };
+        line(idealPts, '#38bdf8');
+        line(dragPts, '#ef4444');
+
+        const trial = getActiveTrial();
+        if (trial && trial.pair === pair) {
+          c.strokeStyle = '#fbbf24';
+          c.lineWidth = 1;
+          c.beginPath();
+          c.moveTo(sx(trial.currentTime), top);
+          c.lineTo(sx(trial.currentTime), h - bottom);
+          c.stroke();
+        }
+      }
+
+      /* =======================================================================
+         3. TELEMETRÍA, UI E HISTORIAL
+         ======================================================================= */
+
+      function getActiveTrial() {
+        return state.trials.find((t) => t.id === state.activeId) || null;
+      }
+
+      function updateComparisonPanel(pair) {
+        const { ideal, drag, deltaMeters, deltaPercent } = pair;
+
+        diffPercentEl.textContent = `${deltaPercent.toFixed(2)}%`;
+        diffMetersEl.textContent = `ΔR = ${deltaMeters.toFixed(2)} m`;
+
+        compIdealT.textContent = `${ideal.tFlight.toFixed(2)} s`;
+        compDragT.textContent = `${drag.tFlight.toFixed(2)} s`;
+
+        compIdealH.textContent = `${ideal.maxHeight.toFixed(2)} m`;
+        compDragH.textContent = `${drag.maxHeight.toFixed(2)} m`;
+
+        compIdealR.textContent = `${ideal.range.toFixed(2)} m`;
+        compDragR.textContent = `${drag.range.toFixed(2)} m`;
+
+        state.shownPair = pair;
+        const exact = exactDragRange(pair.params, ideal);
+        const err = exact > 1e-9 ? (Math.abs(drag.range - exact) / exact) * 100 : 0;
+        eulerCheck.textContent = `Alcance exacto con arrastre: ${exact.toFixed(2)} m · error de Euler: ${err.toFixed(2)}%`;
+      }
+
+      function updateLiveTelemetry(sIdeal, sDrag) {
+        liveIdealT.textContent = `t = ${sIdeal.t.toFixed(2)} s`;
+        liveIdealX.textContent = `${sIdeal.x.toFixed(2)} m`;
+        liveIdealY.textContent = `${sIdeal.y.toFixed(2)} m`;
+        liveIdealV.textContent = `${sIdeal.speed.toFixed(2)} m/s`;
+        liveIdealVx.textContent = `${sIdeal.vx.toFixed(2)} m/s`;
+        liveIdealVy.textContent = `${sIdeal.vy.toFixed(2)} m/s`;
+        liveIdealState.textContent = sIdeal.landed ? 'Impacto' : (state.isRunning ? 'En vuelo' : 'Listo');
+
+        liveDragT.textContent = `t = ${sDrag.t.toFixed(2)} s`;
+        liveDragX.textContent = `${sDrag.x.toFixed(2)} m`;
+        liveDragY.textContent = `${sDrag.y.toFixed(2)} m`;
+        liveDragV.textContent = `${sDrag.speed.toFixed(2)} m/s`;
+        liveDragVx.textContent = `${sDrag.vx.toFixed(2)} m/s`;
+        liveDragVy.textContent = `${sDrag.vy.toFixed(2)} m/s`;
+        liveDragState.textContent = sDrag.landed ? 'Impacto' : (state.isRunning ? 'En vuelo' : 'Listo');
+      }
+
+      function setStatus(mode, text) {
+        statusDot.className = 'status-dot' + (mode ? ` ${mode}` : '');
+        statusText.textContent = text;
+      }
+
+      function renderHistoryTable() {
+        const count = state.trials.length;
+        historyCount.textContent = `${count} ${count === 1 ? 'ensayo' : 'ensayos'}`;
+        btnCsv.disabled = count === 0;
+
+        if (count === 0) {
+          historyBody.innerHTML = `
+            <tr>
+              <td colspan="10" class="empty-history">
+                Pulsa <strong>Lanzar</strong> para comparar trayectorias simultáneas y acumular ensayos.
+              </td>
+            </tr>
+          `;
+          return;
+        }
+
+        const rows = [...state.trials].reverse().map((trial) => {
+          const p = trial.pair.params;
+          const activeClass = trial.id === state.activeId ? 'active-row' : '';
+          return `
+            <tr class="${activeClass}" data-id="${trial.id}" style="cursor:pointer" title="Inspeccionar ensayo">
+              <td class="mono"><span class="color-dot" style="background:${trial.idealColor}"></span>#${trial.id}</td>
+              <td class="mono">${p.v0.toFixed(0)}</td>
+              <td class="mono">${p.thetaDeg.toFixed(0)}°</td>
+              <td class="mono">${p.y0.toFixed(0)}</td>
+              <td class="mono">${p.g.toFixed(2)}</td>
+              <td class="mono">${p.b.toFixed(2)}</td>
+              <td class="mono">${p.m.toFixed(1)}</td>
+              <td class="mono" style="color:#7dd3fc">${trial.pair.ideal.range.toFixed(2)}</td>
+              <td class="mono" style="color:#fca5a5">${trial.pair.drag.range.toFixed(2)}</td>
+              <td class="mono"><span class="diff-badge">${trial.pair.deltaPercent.toFixed(1)}%</span></td>
+            </tr>
+          `;
+        });
+
+        historyBody.innerHTML = rows.join('');
+      }
+
+      function syncParamUI() {
+        const { v0, thetaDeg, y0, g, b, m } = state.params;
+        valV0.textContent = `${v0} m/s`;
+        valTheta.textContent = `${thetaDeg}°`;
+        valY0.textContent = `${y0} m`;
+        valG.textContent = `${g.toFixed(2)} m/s²`;
+        valB.textContent = `${b.toFixed(2)} kg/s`;
+        valM.textContent = `${m.toFixed(1)} kg`;
+
+        presetButtons.forEach((btn) => {
+          const presetG = parseFloat(btn.dataset.g);
+          btn.classList.toggle('active', Math.abs(presetG - g) < 0.015);
+        });
+
+        state.preview = computePair(state.params);
+
+        if (!state.isRunning) {
+          updateComparisonPanel(state.preview);
+          if (!getActiveTrial()) {
+            updateLiveTelemetry(
+              evaluateIdealAt(state.preview.ideal, 0),
+              evaluateDragAt(state.preview.drag, 0)
+            );
+          }
+        }
+      }
+
+      /* =======================================================================
+         4. CONTROL DE ANIMACIÓN SINCRONIZADA
+         ======================================================================= */
+
+      function stopLoop() {
+        if (state.rafId !== null) cancelAnimationFrame(state.rafId);
+        state.rafId = null;
+      }
+
+      function startLoop() {
+        stopLoop();
+        state.lastFrameTime = performance.now();
+        state.rafId = requestAnimationFrame(tick);
+      }
+
+      function finishTrial(trial) {
+        trial.currentTime = trial.pair.maxFlightTime;
+        trial.completed = true;
+        stopLoop();
+        state.isRunning = false;
+        state.isPaused = false;
+        btnPause.disabled = true;
+        btnStep.disabled = true;
+        btnPause.textContent = 'Pausar';
+        judgeShot(trial);
+      }
+
+      function showTrialFrame(trial) {
+        updateLiveTelemetry(
+          evaluateIdealAt(trial.pair.ideal, trial.currentTime),
+          evaluateDragAt(trial.pair.drag, trial.currentTime)
+        );
+        render();
+      }
+
+      function advance(trial, dt) {
+        trial.currentTime += dt;
+        if (trial.currentTime >= trial.pair.maxFlightTime) {
+          finishTrial(trial);
+          setStatus(
+            'impact',
+            `Completado · ΔR = ${trial.pair.deltaPercent.toFixed(1)}% (${trial.pair.deltaMeters.toFixed(1)} m)`
+          );
+        }
+        showTrialFrame(trial);
+      }
+
+      function launchPair() {
+        // Si hay un tiro en el aire, se completa para que no quede cortado
+        const previous = getActiveTrial();
+        if (state.isRunning && previous) finishTrial(previous);
+
+        const pair = computePair(state.params);
+        const newTrial = {
+          id: state.nextId,
+          idealColor: IDEAL_PALETTE[(state.nextId - 1) % IDEAL_PALETTE.length],
+          pair,
+          target: state.target,
+          currentTime: 0,
+          completed: false
+        };
+        state.nextId++;
+
+        state.trials.push(newTrial);
+        state.activeId = newTrial.id;
+        updateComparisonPanel(pair);
+        renderHistoryTable();
+
+        if (pair.maxFlightTime === 0) {
+          finishTrial(newTrial);
+          showTrialFrame(newTrial);
+          setStatus('impact', 'Impacto inmediato (y₀ = 0, θ = 0°)');
+          return;
+        }
+
+        state.isRunning = true;
+        state.isPaused = false;
+        btnPause.disabled = false;
+        btnStep.disabled = false;
+        btnPause.textContent = 'Pausar';
+        setStatus('running', `En vuelo · Ensayo #${newTrial.id}`);
+        startLoop();
+      }
+
+      function pause() {
+        state.isPaused = true;
+        stopLoop();
+        btnPause.textContent = 'Reanudar';
+        setStatus('paused', 'Simulación en pausa');
+      }
+
+      function togglePause() {
+        if (!state.isRunning) return;
+        if (!state.isPaused) {
+          pause();
+          return;
+        }
+        state.isPaused = false;
+        btnPause.textContent = 'Pausar';
+        setStatus('running', `En vuelo · Ensayo #${state.activeId}`);
+        startLoop();
+      }
+
+      function stepForward() {
+        const trial = getActiveTrial();
+        if (!state.isRunning || !trial) return;
+        pause();
+        advance(trial, 0.1);
+      }
+
+      function clearTrajectories() {
+        stopLoop();
+        state.trials = [];
+        state.activeId = null;
+        state.nextId = 1;
+        state.attempts = 0;
+        state.isRunning = false;
+        state.isPaused = false;
+        btnPause.disabled = true;
+        btnStep.disabled = true;
+        btnPause.textContent = 'Pausar';
+        setStatus('', 'Listo para lanzar');
+        renderHistoryTable();
+        syncParamUI();
+        render();
+      }
+
+      function tick(now) {
+        state.rafId = null;
+        if (!state.isRunning || state.isPaused) return;
+
+        const trial = getActiveTrial();
+        if (!trial) {
+          state.isRunning = false;
+          return;
+        }
+
+        const dt = Math.max(0, Math.min((now - state.lastFrameTime) / 1000, 0.05));
+        state.lastFrameTime = now;
+        advance(trial, dt * parseFloat(selSpeed.value));
+
+        if (state.isRunning) state.rafId = requestAnimationFrame(tick);
+      }
+
+      function setChallengeMsg(text, kind) {
+        challengeMsg.textContent = text;
+        challengeMsg.className = 'challenge-msg' + (kind ? ` ${kind}` : '');
+      }
+
+      function newTarget() {
+        // La diana se elige dentro de lo alcanzable con los parámetros actuales
+        const p = state.params;
+        let best = 0;
+        for (let angle = 0; angle <= 90; angle++) {
+          best = Math.max(best, computeDragModelEuler(p.v0, angle, p.y0, p.g, p.b, p.m).range);
+        }
+        state.target = Math.max(1, Math.round(best * (0.4 + Math.random() * 0.5)));
+        state.attempts = 0;
+        setChallengeMsg(`Diana a ${state.target} m (margen ±${targetTolerance().toFixed(1)} m). Predice un ángulo y lanza.`);
+        render();
+      }
+
+      function judgeShot(trial) {
+        if (state.target === null || trial.target !== state.target) return;
+        state.attempts++;
+        const miss = trial.pair.drag.range - state.target;
+        if (Math.abs(miss) <= targetTolerance()) {
+          setChallengeMsg(`Diste en el blanco en el intento ${state.attempts}, con ${trial.pair.params.thetaDeg}°.`, 'hit');
+        } else {
+          const where = miss < 0 ? 'Te quedaste corto' : 'Te pasaste';
+          setChallengeMsg(`Intento ${state.attempts}: ${where} por ${Math.abs(miss).toFixed(1)} m.`, 'miss');
+        }
+      }
+
+      function exportCsv() {
+        const header = 'ensayo,v0_m_s,angulo_grados,y0_m,g_m_s2,b_kg_s,masa_kg,t_ideal_s,t_arrastre_s,hmax_ideal_m,hmax_arrastre_m,alcance_ideal_m,alcance_arrastre_m,diferencia_pct';
+        const rows = state.trials.map(({ id, pair }) => {
+          const { params: p, ideal, drag } = pair;
+          return [
+            id, p.v0, p.thetaDeg, p.y0, p.g, p.b, p.m,
+            ...[ideal.tFlight, drag.tFlight, ideal.maxHeight, drag.maxHeight, ideal.range, drag.range, pair.deltaPercent]
+              .map((n) => n.toFixed(2))
+          ].join(',');
+        });
+        const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = 'ensayos_tiro_parabolico.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      }
+
+      /* =======================================================================
+         5. EVENTOS
+         ======================================================================= */
+
+      const bindSlider = (el, key) => {
+        el.addEventListener('input', () => {
+          state.params[key] = parseFloat(el.value);
+          syncParamUI();
+          render();
+        });
+      };
+
+      bindSlider(sliderV0, 'v0');
+      bindSlider(sliderTheta, 'thetaDeg');
+      bindSlider(sliderY0, 'y0');
+      bindSlider(sliderG, 'g');
+      bindSlider(sliderB, 'b');
+      bindSlider(sliderM, 'm');
+
+      presetButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const gVal = parseFloat(btn.dataset.g);
+          state.params.g = gVal;
+          sliderG.value = gVal;
+          syncParamUI();
+          render();
+        });
+      });
+
+      btnLaunch.addEventListener('click', launchPair);
+      btnPause.addEventListener('click', togglePause);
+      btnClear.addEventListener('click', clearTrajectories);
+      btnStep.addEventListener('click', stepForward);
+      btnCsv.addEventListener('click', exportCsv);
+      btnTarget.addEventListener('click', newTarget);
+      chkChallenge.addEventListener('change', () => {
+        btnTarget.disabled = !chkChallenge.checked;
+        if (chkChallenge.checked) {
+          newTarget();
+        } else {
+          state.target = null;
+          setChallengeMsg('Activa la diana e intenta que el proyectil con arrastre caiga sobre ella.');
+          render();
+        }
+      });
+
+      historyBody.addEventListener('click', (e) => {
+        const row = e.target.closest('tr[data-id]');
+        if (!row || state.isRunning) return;
+        const id = parseInt(row.dataset.id, 10);
+        const trial = state.trials.find((t) => t.id === id);
+        if (!trial) return;
+
+        state.activeId = trial.id;
+        updateComparisonPanel(trial.pair);
+        updateLiveTelemetry(
+          evaluateIdealAt(trial.pair.ideal, trial.currentTime),
+          evaluateDragAt(trial.pair.drag, trial.currentTime)
+        );
+        renderHistoryTable();
+        render();
+      });
+
+      window.addEventListener('resize', () => {
+        updateCanvasSize();
+        render();
+      });
+
+      window.addEventListener('load', () => {
+        updateCanvasSize();
+        syncParamUI();
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>
